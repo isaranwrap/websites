@@ -1,0 +1,806 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Snake Chain Lattice</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --surface: #ffffff;
+    --ink: #241f1a;
+    --muted: #7a7268;
+    --line: #c9c0b2;
+    --node: #2f6f5e;
+    --node-ink: #f6f4ef;
+    --node-endpoint: #c1502e;
+    --grid-dot: #ddd5c7;
+    --node-hover: #3f9179;
+    --edge-hover: #c1502e;
+    --tooltip-bg: #241f1a;
+    --tooltip-ink: #f6f4ef;
+    --gold: #e0b23d;
+    --gold-glow: rgba(224, 178, 61, 0.65);
+    --tab-bg: #efe9dc;
+    --tab-active-bg: #ffffff;
+    --tab-border: #c9c0b2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #171512;
+      --surface: #201d19;
+      --ink: #efe9df;
+      --muted: #9c9284;
+      --line: #423c34;
+      --node: #5fb79a;
+      --node-ink: #14211c;
+      --node-endpoint: #e2794f;
+      --grid-dot: #2c2820;
+      --node-hover: #7ad4b3;
+      --edge-hover: #e2794f;
+      --tooltip-bg: #efe9df;
+      --tooltip-ink: #14211c;
+      --gold: #f0c869;
+      --gold-glow: rgba(240, 200, 105, 0.55);
+      --tab-bg: #26221c;
+      --tab-active-bg: #201d19;
+      --tab-border: #423c34;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #171512;
+    --surface: #201d19;
+    --ink: #efe9df;
+    --muted: #9c9284;
+    --line: #423c34;
+    --node: #5fb79a;
+    --node-ink: #14211c;
+    --node-endpoint: #e2794f;
+    --grid-dot: #2c2820;
+    --node-hover: #7ad4b3;
+    --edge-hover: #e2794f;
+    --tooltip-bg: #efe9df;
+    --tooltip-ink: #14211c;
+    --gold: #f0c869;
+    --gold-glow: rgba(240, 200, 105, 0.55);
+    --tab-bg: #26221c;
+    --tab-active-bg: #201d19;
+    --tab-border: #423c34;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Source Sans 3', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    margin: 0;
+    padding-inline: 20px;
+    padding-block: 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .masthead {
+    max-width: 640px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  h1 {
+    font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+    font-size: clamp(1.5rem, 4vw, 2.1rem);
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+    letter-spacing: -0.01em;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.95rem;
+    margin: 0;
+  }
+
+  .stats {
+    display: flex;
+    gap: 28px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 72px;
+  }
+
+  .stat-value {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: var(--node);
+    transition: color 0.15s ease;
+  }
+
+  .stat-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
+  .canvas-wrap {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    max-width: 100%;
+    overflow-x: auto;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  }
+
+  svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .node-label {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 8.5px;
+    font-weight: 600;
+    fill: var(--node-ink);
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+    transition: fill 0.15s ease;
+  }
+
+  .node-hit {
+    cursor: pointer;
+  }
+
+  .node-circle {
+    transition: r 0.12s ease, fill 0.12s ease, filter 0.12s ease;
+  }
+
+  .edge-line {
+    transition: stroke 0.12s ease, stroke-width 0.12s ease, opacity 0.12s ease;
+  }
+
+  .legend {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .hint {
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  #tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--tooltip-bg);
+    color: var(--tooltip-ink);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 7px;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, -8px);
+    transition: opacity 0.1s ease;
+    z-index: 5;
+  }
+
+  #tooltip.visible {
+    opacity: 1;
+  }
+
+  /* ---- Tabs panel for clicked nodes ---- */
+  .tabs-wrap {
+    width: 100%;
+    max-width: 640px;
+    display: none;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .tabs-wrap.active {
+    display: flex;
+  }
+
+  .tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    background: var(--tab-bg);
+    padding: 6px 6px 0 6px;
+    border-bottom: 1px solid var(--tab-border);
+  }
+
+  .tab-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    cursor: pointer;
+  }
+
+  .tab-btn.selected {
+    color: var(--ink);
+    background: var(--tab-active-bg);
+    border-color: var(--tab-border);
+  }
+
+  .tab-btn .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--node);
+    flex-shrink: 0;
+  }
+
+  .tab-btn.selected .dot {
+    background: var(--gold);
+  }
+
+  .tab-close {
+    margin-left: 2px;
+    color: var(--muted);
+    font-size: 0.85rem;
+    line-height: 1;
+    padding: 0 2px;
+  }
+
+  .tab-close:hover {
+    color: var(--edge-hover);
+  }
+
+  .tab-panel {
+    padding: 16px 18px 18px 18px;
+    font-size: 0.9rem;
+    color: var(--ink);
+  }
+
+  .tab-panel dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 14px;
+    margin: 0;
+  }
+
+  .tab-panel dt {
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .tab-panel dd {
+    margin: 0;
+  }
+
+  .note-section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .note-label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .note-input {
+    width: 100%;
+    min-height: 56px;
+    resize: vertical;
+    font-family: inherit;
+    font-size: 0.85rem;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+
+  .note-add-btn {
+    margin-top: 8px;
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--node-ink);
+    background: var(--node);
+    border: none;
+    border-radius: 7px;
+    padding: 7px 14px;
+    cursor: pointer;
+  }
+
+  .note-add-btn:hover {
+    background: var(--node-hover);
+  }
+
+  .note-list {
+    list-style: none;
+    margin: 12px 0 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .note-item {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.85rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .note-text {
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .note-remove {
+    color: var(--muted);
+    font-size: 0.85rem;
+    cursor: pointer;
+    flex-shrink: 0;
+    line-height: 1;
+  }
+
+  .note-remove:hover {
+    color: var(--edge-hover);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .node-circle, .edge-line, .node-label, .stat-value, #tooltip {
+      transition: none;
+    }
+  }
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Source+Sans+3:wght@400;600&display=swap">
+</head>
+<body>
+
+<div class="masthead">
+  <h1>Snake Chain Lattice</h1>
+  <p class="subtitle">A 100-node linear chain laid across a 10×10 grid in boustrophedon (ox-plow) order — each row reverses direction, so node 1 connects straight through to node 100.</p>
+</div>
+
+<div class="stats">
+  <div class="stat"><span class="stat-value" id="stat-primary">100</span><span class="stat-label" id="stat-primary-label">Nodes</span></div>
+  <div class="stat"><span class="stat-value">99</span><span class="stat-label">Edges</span></div>
+  <div class="stat"><span class="stat-value">10×10</span><span class="stat-label">Grid</span></div>
+</div>
+
+<div class="canvas-wrap">
+  <svg id="chart" role="img" aria-label="A 100-node chain snaking back and forth across a 10 by 10 grid. Hover a node for a golden glow, click to open a detail tab."></svg>
+  <div id="tooltip"></div>
+</div>
+
+<p class="hint">Hover a node for a golden glow. Click a node to open its detail tab below.</p>
+
+<div class="tabs-wrap" id="tabsWrap">
+  <div class="tab-bar" id="tabBar"></div>
+  <div class="tab-panel" id="tabPanel"></div>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><span class="swatch" style="background:var(--node-endpoint)"></span>Chain ends (node 1 &amp; 100)</div>
+  <div class="legend-item"><span class="swatch" style="background:var(--node)"></span>Chain link</div>
+</div>
+
+<script>
+(function () {
+  const N = 100;
+  const COLS = 10;
+  const ROWS = Math.ceil(N / COLS);
+  const SPACING = 48;
+  const RADIUS = 15;
+  const HOVER_RADIUS = 19;
+  const MARGIN = 34;
+
+  const width = MARGIN * 2 + (COLS - 1) * SPACING;
+  const height = MARGIN * 2 + (ROWS - 1) * SPACING;
+
+  const svg = document.getElementById('chart');
+  const tooltip = document.getElementById('tooltip');
+  const wrap = document.querySelector('.canvas-wrap');
+  const statPrimary = document.getElementById('stat-primary');
+  const statPrimaryLabel = document.getElementById('stat-primary-label');
+  const tabsWrap = document.getElementById('tabsWrap');
+  const tabBar = document.getElementById('tabBar');
+  const tabPanel = document.getElementById('tabPanel');
+
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  const positions = [];
+  for (let i = 0; i < N; i++) {
+    const row = Math.floor(i / COLS);
+    let col = i % COLS;
+    if (row % 2 === 1) col = COLS - 1 - col;
+    positions.push({ x: MARGIN + col * SPACING, y: MARGIN + row * SPACING });
+  }
+
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  // Faint background grid dots to show the underlying lattice
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      svg.appendChild(el('circle', {
+        cx: MARGIN + c * SPACING,
+        cy: MARGIN + r * SPACING,
+        r: 1.4,
+        fill: cssVar('--grid-dot')
+      }));
+    }
+  }
+
+  // Edges (drawn beneath nodes)
+  const edgeColor = cssVar('--line');
+  const edgeHoverColor = cssVar('--edge-hover');
+  const edges = [];
+  for (let i = 0; i < N - 1; i++) {
+    const a = positions[i], b = positions[i + 1];
+    const line = el('line', {
+      x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+      stroke: edgeColor, 'stroke-width': 2.5, 'stroke-linecap': 'round',
+      class: 'edge-line'
+    });
+    svg.appendChild(line);
+    edges.push(line);
+  }
+
+  // Nodes + labels
+  const nodeColor = cssVar('--node');
+  const nodeHoverColor = cssVar('--node-hover');
+  const endpointColor = cssVar('--node-endpoint');
+  const nodeStroke = cssVar('--surface');
+  const goldColor = cssVar('--gold');
+  const goldGlow = cssVar('--gold-glow');
+
+  const circles = [];
+  const labels = [];
+
+  for (let i = 0; i < N; i++) {
+    const p = positions[i];
+    const isEndpoint = (i === 0 || i === N - 1);
+    const circle = el('circle', {
+      cx: p.x, cy: p.y, r: RADIUS,
+      fill: isEndpoint ? endpointColor : nodeColor,
+      stroke: nodeStroke, 'stroke-width': 2,
+      class: 'node-circle'
+    });
+    svg.appendChild(circle);
+    circles.push(circle);
+
+    const label = el('text', { class: 'node-label', x: p.x, y: p.y });
+    label.textContent = i + 1;
+    svg.appendChild(label);
+    labels.push(label);
+
+    // Larger invisible hit target for easier hovering, sits on top
+    const hit = el('circle', {
+      cx: p.x, cy: p.y, r: RADIUS + 3,
+      fill: 'transparent',
+      class: 'node-hit'
+    });
+    hit.dataset.index = i;
+    svg.appendChild(hit);
+  }
+
+  let hoveredIndex = null;
+
+  function baseFillFor(idx) {
+    return (idx === 0 || idx === N - 1) ? endpointColor : nodeColor;
+  }
+
+  function resetAll() {
+    circles.forEach((c, i) => {
+      c.setAttribute('r', RADIUS);
+      c.setAttribute('fill', baseFillFor(i));
+      c.style.filter = '';
+    });
+    edges.forEach(e => {
+      e.setAttribute('stroke', edgeColor);
+      e.setAttribute('stroke-width', 2.5);
+      e.style.opacity = '';
+    });
+    tooltip.classList.remove('visible');
+    statPrimary.textContent = '100';
+    statPrimaryLabel.textContent = 'Nodes';
+    hoveredIndex = null;
+  }
+
+  function highlight(i) {
+    hoveredIndex = i;
+    circles.forEach((c, idx) => {
+      if (idx === i) {
+        c.setAttribute('r', HOVER_RADIUS);
+        c.setAttribute('fill', goldColor);
+        c.style.filter = `drop-shadow(0 0 6px ${goldGlow}) drop-shadow(0 0 12px ${goldGlow})`;
+      } else {
+        c.setAttribute('r', RADIUS);
+        c.setAttribute('fill', baseFillFor(idx));
+        c.style.filter = '';
+      }
+    });
+
+    edges.forEach((e, idx) => {
+      const touches = (idx === i - 1 || idx === i);
+      if (touches) {
+        e.setAttribute('stroke', edgeHoverColor);
+        e.setAttribute('stroke-width', 3.5);
+        e.style.opacity = '1';
+      } else {
+        e.setAttribute('stroke', edgeColor);
+        e.setAttribute('stroke-width', 2.5);
+        e.style.opacity = '0.35';
+      }
+    });
+
+    const p = positions[i];
+    const wrapRect = wrap.getBoundingClientRect();
+    const svgRect = svg.getBoundingClientRect();
+    const scaleX = svgRect.width / width;
+    const scaleY = svgRect.height / height;
+    const left = (svgRect.left - wrapRect.left) + p.x * scaleX;
+    const top = (svgRect.top - wrapRect.top) + p.y * scaleY - HOVER_RADIUS * scaleY - 6;
+
+    let label = `Node ${i + 1}`;
+    if (i === 0) label += ' — chain start';
+    else if (i === N - 1) label += ' — chain end';
+    else label += ` — links ${i} & ${i + 2}`;
+
+    tooltip.textContent = label;
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = top + 'px';
+    tooltip.classList.add('visible');
+
+    statPrimary.textContent = String(i + 1);
+    statPrimaryLabel.textContent = 'Position';
+  }
+
+  svg.addEventListener('pointerover', (e) => {
+    const t = e.target;
+    if (t.classList && t.classList.contains('node-hit')) {
+      highlight(parseInt(t.dataset.index, 10));
+    }
+  });
+
+  svg.addEventListener('pointerout', (e) => {
+    const t = e.target;
+    if (t.classList && t.classList.contains('node-hit')) {
+      const related = e.relatedTarget;
+      if (!related || !(related.classList && related.classList.contains('node-hit'))) {
+        resetAll();
+      }
+    }
+  });
+
+  // ---- Click-to-tab behavior ----
+  const openTabs = []; // array of node indices, in the order opened
+  let activeTab = null;
+  const notesByNode = {}; // { nodeIndex: [note text, ...] }
+
+  function nodeInfo(i) {
+    const p = positions[i];
+    const row = Math.floor(i / COLS) + 1;
+    const col = (i % COLS) + 1;
+    const displayCol = (Math.floor(i / COLS) % 2 === 1) ? (COLS - col + 1) : col;
+    let role = 'Link';
+    if (i === 0) role = 'Chain start';
+    else if (i === N - 1) role = 'Chain end';
+    const prev = i > 0 ? i : null;
+    const next = i < N - 1 ? i + 2 : null;
+    return { number: i + 1, row, col: displayCol, role, prev, next, x: p.x, y: p.y };
+  }
+
+  function renderTabs() {
+    if (openTabs.length === 0) {
+      tabsWrap.classList.remove('active');
+      tabBar.innerHTML = '';
+      tabPanel.innerHTML = '';
+      return;
+    }
+    tabsWrap.classList.add('active');
+    tabBar.innerHTML = '';
+    openTabs.forEach((idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'tab-btn' + (idx === activeTab ? ' selected' : '');
+      btn.type = 'button';
+
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      btn.appendChild(dot);
+
+      const text = document.createElement('span');
+      text.textContent = 'Node ' + (idx + 1);
+      btn.appendChild(text);
+
+      const close = document.createElement('span');
+      close.className = 'tab-close';
+      close.textContent = '×';
+      close.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeTab(idx);
+      });
+      btn.appendChild(close);
+
+      btn.addEventListener('click', () => {
+        activeTab = idx;
+        renderTabs();
+      });
+
+      tabBar.appendChild(btn);
+    });
+
+    const info = nodeInfo(activeTab);
+    tabPanel.innerHTML = '';
+    const dl = document.createElement('dl');
+    const rows = [
+      ['Position in chain', String(info.number) + ' of ' + N],
+      ['Role', info.role],
+      ['Grid row / column', `Row ${info.row}, Col ${info.col}`],
+      ['Previous node', info.prev ? 'Node ' + info.prev : '—'],
+      ['Next node', info.next ? 'Node ' + info.next : '—']
+    ];
+    rows.forEach(([dt, dd]) => {
+      const dtEl = document.createElement('dt');
+      dtEl.textContent = dt;
+      const ddEl = document.createElement('dd');
+      ddEl.textContent = dd;
+      dl.appendChild(dtEl);
+      dl.appendChild(ddEl);
+    });
+    tabPanel.appendChild(dl);
+
+    // ---- Note section ----
+    const noteSection = document.createElement('div');
+    noteSection.className = 'note-section';
+
+    const noteLabel = document.createElement('label');
+    noteLabel.textContent = 'Add a note for this node';
+    noteSection.appendChild(noteLabel);
+
+    const noteInput = document.createElement('textarea');
+    noteInput.className = 'note-input';
+    noteInput.placeholder = 'Type a note…';
+
+    const addNote = () => {
+      const text = noteInput.value.trim();
+      if (!text) return;
+      if (!notesByNode[activeTab]) notesByNode[activeTab] = [];
+      notesByNode[activeTab].push(text);
+      noteInput.value = '';
+      renderTabs();
+    };
+
+    noteInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
+        ev.preventDefault();
+        addNote();
+      }
+    });
+    noteSection.appendChild(noteInput);
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'note-add-btn';
+    addBtn.textContent = 'Add note';
+    addBtn.addEventListener('click', addNote);
+    noteSection.appendChild(addBtn);
+
+    const notes = notesByNode[activeTab] || [];
+    if (notes.length) {
+      const list = document.createElement('ul');
+      list.className = 'note-list';
+      notes.forEach((noteText, noteIdx) => {
+        const item = document.createElement('li');
+        item.className = 'note-item';
+
+        const span = document.createElement('span');
+        span.className = 'note-text';
+        span.textContent = noteText;
+        item.appendChild(span);
+
+        const remove = document.createElement('span');
+        remove.className = 'note-remove';
+        remove.textContent = '×';
+        remove.addEventListener('click', () => {
+          notesByNode[activeTab].splice(noteIdx, 1);
+          renderTabs();
+        });
+        item.appendChild(remove);
+
+        list.appendChild(item);
+      });
+      noteSection.appendChild(list);
+    }
+
+    tabPanel.appendChild(noteSection);
+  }
+
+  function openTab(i) {
+    if (!openTabs.includes(i)) {
+      openTabs.push(i);
+    }
+    activeTab = i;
+    renderTabs();
+  }
+
+  function closeTab(i) {
+    const pos = openTabs.indexOf(i);
+    if (pos !== -1) openTabs.splice(pos, 1);
+    if (activeTab === i) {
+      activeTab = openTabs.length ? openTabs[openTabs.length - 1] : null;
+    }
+    renderTabs();
+  }
+
+  svg.addEventListener('click', (e) => {
+    const t = e.target;
+    if (t.classList && t.classList.contains('node-hit')) {
+      openTab(parseInt(t.dataset.index, 10));
+    }
+  });
+})();
+</script>
+</body>
+</html>

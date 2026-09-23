@@ -1,0 +1,430 @@
+<title>Snake Chain Lattice</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --surface: #ffffff;
+    --ink: #241f1a;
+    --muted: #7a7268;
+    --line: #c9c0b2;
+    --node: #2f6f5e;
+    --node-ink: #f6f4ef;
+    --node-endpoint: #c1502e;
+    --grid-dot: #ddd5c7;
+    --node-hover: #3f9179;
+    --edge-hover: #c1502e;
+    --tooltip-bg: #241f1a;
+    --tooltip-ink: #f6f4ef;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #171512;
+      --surface: #201d19;
+      --ink: #efe9df;
+      --muted: #9c9284;
+      --line: #423c34;
+      --node: #5fb79a;
+      --node-ink: #14211c;
+      --node-endpoint: #e2794f;
+      --grid-dot: #2c2820;
+      --node-hover: #7ad4b3;
+      --edge-hover: #e2794f;
+      --tooltip-bg: #efe9df;
+      --tooltip-ink: #14211c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #171512;
+    --surface: #201d19;
+    --ink: #efe9df;
+    --muted: #9c9284;
+    --line: #423c34;
+    --node: #5fb79a;
+    --node-ink: #14211c;
+    --node-endpoint: #e2794f;
+    --grid-dot: #2c2820;
+    --node-hover: #7ad4b3;
+    --edge-hover: #e2794f;
+    --tooltip-bg: #efe9df;
+    --tooltip-ink: #14211c;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Source Sans 3', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    margin: 0;
+    padding-inline: 20px;
+    padding-block: 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .masthead {
+    max-width: 640px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  h1 {
+    font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+    font-size: clamp(1.5rem, 4vw, 2.1rem);
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+    letter-spacing: -0.01em;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.95rem;
+    margin: 0;
+  }
+
+  .stats {
+    display: flex;
+    gap: 28px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 72px;
+  }
+
+  .stat-value {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: var(--node);
+    transition: color 0.15s ease;
+  }
+
+  .stat-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
+  .canvas-wrap {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    max-width: 100%;
+    overflow-x: auto;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  }
+
+  svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .node-label {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 8.5px;
+    font-weight: 600;
+    fill: var(--node-ink);
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+    transition: fill 0.15s ease;
+  }
+
+  .node-hit {
+    cursor: pointer;
+  }
+
+  .node-circle {
+    transition: r 0.12s ease, fill 0.12s ease, filter 0.12s ease;
+  }
+
+  .edge-line {
+    transition: stroke 0.12s ease, stroke-width 0.12s ease, opacity 0.12s ease;
+  }
+
+  .legend {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .hint {
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  #tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--tooltip-bg);
+    color: var(--tooltip-ink);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 7px;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, -8px);
+    transition: opacity 0.1s ease;
+    z-index: 5;
+  }
+
+  #tooltip.visible {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .node-circle, .edge-line, .node-label, .stat-value, #tooltip {
+      transition: none;
+    }
+  }
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Source+Sans+3:wght@400;600&display=swap">
+
+<div class="masthead">
+  <h1>Snake Chain Lattice</h1>
+  <p class="subtitle">A 100-node linear chain laid across a 10×10 grid in boustrophedon (ox-plow) order — each row reverses direction, so node 1 connects straight through to node 100.</p>
+</div>
+
+<div class="stats">
+  <div class="stat"><span class="stat-value" id="stat-primary">100</span><span class="stat-label" id="stat-primary-label">Nodes</span></div>
+  <div class="stat"><span class="stat-value">99</span><span class="stat-label">Edges</span></div>
+  <div class="stat"><span class="stat-value">10×10</span><span class="stat-label">Grid</span></div>
+</div>
+
+<div class="canvas-wrap">
+  <svg id="chart" role="img" aria-label="A 100-node chain snaking back and forth across a 10 by 10 grid. Hover a node to trace its position in the chain."></svg>
+  <div id="tooltip"></div>
+</div>
+
+<p class="hint">Hover a node to trace its neighbors in the chain.</p>
+
+<div class="legend">
+  <div class="legend-item"><span class="swatch" style="background:var(--node-endpoint)"></span>Chain ends (node 1 &amp; 100)</div>
+  <div class="legend-item"><span class="swatch" style="background:var(--node)"></span>Chain link</div>
+</div>
+
+<script>
+(function () {
+  const N = 100;
+  const COLS = 10;
+  const ROWS = Math.ceil(N / COLS);
+  const SPACING = 48;
+  const RADIUS = 15;
+  const HOVER_RADIUS = 18;
+  const MARGIN = 34;
+
+  const width = MARGIN * 2 + (COLS - 1) * SPACING;
+  const height = MARGIN * 2 + (ROWS - 1) * SPACING;
+
+  const svg = document.getElementById('chart');
+  const tooltip = document.getElementById('tooltip');
+  const wrap = document.querySelector('.canvas-wrap');
+  const statPrimary = document.getElementById('stat-primary');
+  const statPrimaryLabel = document.getElementById('stat-primary-label');
+
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  const positions = [];
+  for (let i = 0; i < N; i++) {
+    const row = Math.floor(i / COLS);
+    let col = i % COLS;
+    if (row % 2 === 1) col = COLS - 1 - col;
+    positions.push({ x: MARGIN + col * SPACING, y: MARGIN + row * SPACING });
+  }
+
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  // Faint background grid dots to show the underlying lattice
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      svg.appendChild(el('circle', {
+        cx: MARGIN + c * SPACING,
+        cy: MARGIN + r * SPACING,
+        r: 1.4,
+        fill: cssVar('--grid-dot')
+      }));
+    }
+  }
+
+  // Edges (drawn beneath nodes)
+  const edgeColor = cssVar('--line');
+  const edgeHoverColor = cssVar('--edge-hover');
+  const edges = [];
+  for (let i = 0; i < N - 1; i++) {
+    const a = positions[i], b = positions[i + 1];
+    const line = el('line', {
+      x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+      stroke: edgeColor, 'stroke-width': 2.5, 'stroke-linecap': 'round',
+      class: 'edge-line'
+    });
+    svg.appendChild(line);
+    edges.push(line);
+  }
+
+  // Nodes + labels
+  const nodeColor = cssVar('--node');
+  const nodeHoverColor = cssVar('--node-hover');
+  const endpointColor = cssVar('--node-endpoint');
+  const nodeStroke = cssVar('--surface');
+
+  const circles = [];
+  const labels = [];
+
+  for (let i = 0; i < N; i++) {
+    const p = positions[i];
+    const isEndpoint = (i === 0 || i === N - 1);
+    const circle = el('circle', {
+      cx: p.x, cy: p.y, r: RADIUS,
+      fill: isEndpoint ? endpointColor : nodeColor,
+      stroke: nodeStroke, 'stroke-width': 2,
+      class: 'node-circle'
+    });
+    svg.appendChild(circle);
+    circles.push(circle);
+
+    const label = el('text', { class: 'node-label', x: p.x, y: p.y });
+    label.textContent = i + 1;
+    svg.appendChild(label);
+    labels.push(label);
+
+    // Larger invisible hit target for easier hovering, sits on top
+    const hit = el('circle', {
+      cx: p.x, cy: p.y, r: RADIUS + 3,
+      fill: 'transparent',
+      class: 'node-hit'
+    });
+    hit.dataset.index = i;
+    svg.appendChild(hit);
+  }
+
+  function resetAll() {
+    circles.forEach((c, i) => {
+      const isEndpoint = (i === 0 || i === N - 1);
+      c.setAttribute('r', RADIUS);
+      c.setAttribute('fill', isEndpoint ? endpointColor : nodeColor);
+      c.style.filter = '';
+    });
+    edges.forEach(e => {
+      e.setAttribute('stroke', edgeColor);
+      e.setAttribute('stroke-width', 2.5);
+      e.style.opacity = '';
+    });
+    tooltip.classList.remove('visible');
+    statPrimary.textContent = '100';
+    statPrimaryLabel.textContent = 'Nodes';
+  }
+
+  function highlight(i) {
+    circles.forEach((c, idx) => {
+      if (idx === i) {
+        c.setAttribute('r', HOVER_RADIUS);
+        c.setAttribute('fill', nodeHoverColor);
+        c.style.filter = 'drop-shadow(0 2px 4px rgba(0,0,0,0.25))';
+      } else {
+        const isEndpoint = (idx === 0 || idx === N - 1);
+        c.setAttribute('r', RADIUS);
+        c.setAttribute('fill', isEndpoint ? endpointColor : nodeColor);
+        c.style.filter = '';
+      }
+    });
+
+    edges.forEach((e, idx) => {
+      const touches = (idx === i - 1 || idx === i);
+      if (touches) {
+        e.setAttribute('stroke', edgeHoverColor);
+        e.setAttribute('stroke-width', 3.5);
+        e.style.opacity = '1';
+      } else {
+        e.setAttribute('stroke', edgeColor);
+        e.setAttribute('stroke-width', 2.5);
+        e.style.opacity = '0.35';
+      }
+    });
+
+    const p = positions[i];
+    const wrapRect = wrap.getBoundingClientRect();
+    const svgRect = svg.getBoundingClientRect();
+    const scaleX = svgRect.width / width;
+    const scaleY = svgRect.height / height;
+    const left = (svgRect.left - wrapRect.left) + p.x * scaleX;
+    const top = (svgRect.top - wrapRect.top) + p.y * scaleY - HOVER_RADIUS * scaleY - 6;
+
+    let label = `Node ${i + 1}`;
+    if (i === 0) label += ' — chain start';
+    else if (i === N - 1) label += ' — chain end';
+    else label += ` — links ${i} & ${i + 2}`;
+
+    tooltip.textContent = label;
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = top + 'px';
+    tooltip.classList.add('visible');
+
+    statPrimary.textContent = String(i + 1);
+    statPrimaryLabel.textContent = 'Position';
+  }
+
+  svg.addEventListener('pointerover', (e) => {
+    const t = e.target;
+    if (t.classList && t.classList.contains('node-hit')) {
+      highlight(parseInt(t.dataset.index, 10));
+    }
+  });
+
+  svg.addEventListener('pointerout', (e) => {
+    const t = e.target;
+    if (t.classList && t.classList.contains('node-hit')) {
+      const related = e.relatedTarget;
+      if (!related || !(related.classList && related.classList.contains('node-hit'))) {
+        resetAll();
+      }
+    }
+  });
+
+  svg.addEventListener('focusin', (e) => {
+    // keyboard accessibility fallback not needed for pure hit circles (not focusable),
+    // but keep tooltip reset safe if any assistive tech triggers pointer events.
+  });
+})();
+</script>

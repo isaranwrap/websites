@@ -1,0 +1,250 @@
+<title>Snake Chain Lattice</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --surface: #ffffff;
+    --ink: #241f1a;
+    --muted: #7a7268;
+    --line: #c9c0b2;
+    --node: #2f6f5e;
+    --node-ink: #f6f4ef;
+    --node-endpoint: #c1502e;
+    --grid-dot: #ddd5c7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #171512;
+      --surface: #201d19;
+      --ink: #efe9df;
+      --muted: #9c9284;
+      --line: #423c34;
+      --node: #5fb79a;
+      --node-ink: #14211c;
+      --node-endpoint: #e2794f;
+      --grid-dot: #2c2820;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #171512;
+    --surface: #201d19;
+    --ink: #efe9df;
+    --muted: #9c9284;
+    --line: #423c34;
+    --node: #5fb79a;
+    --node-ink: #14211c;
+    --node-endpoint: #e2794f;
+    --grid-dot: #2c2820;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Source Sans 3', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    margin: 0;
+    padding-inline: 20px;
+    padding-block: 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .masthead {
+    max-width: 640px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  h1 {
+    font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+    font-size: clamp(1.5rem, 4vw, 2.1rem);
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+    letter-spacing: -0.01em;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.95rem;
+    margin: 0;
+  }
+
+  .stats {
+    display: flex;
+    gap: 28px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 72px;
+  }
+
+  .stat-value {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: var(--node);
+  }
+
+  .stat-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
+  .canvas-wrap {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    max-width: 100%;
+    overflow-x: auto;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  }
+
+  svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .node-label {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 8.5px;
+    font-weight: 600;
+    fill: var(--node-ink);
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+  }
+
+  .legend {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Source+Sans+3:wght@400;600&display=swap">
+
+<div class="masthead">
+  <h1>Snake Chain Lattice</h1>
+  <p class="subtitle">A 100-node linear chain laid across a 10×10 grid in boustrophedon (ox-plow) order — each row reverses direction, so node 1 connects straight through to node 100.</p>
+</div>
+
+<div class="stats">
+  <div class="stat"><span class="stat-value">100</span><span class="stat-label">Nodes</span></div>
+  <div class="stat"><span class="stat-value">99</span><span class="stat-label">Edges</span></div>
+  <div class="stat"><span class="stat-value">10×10</span><span class="stat-label">Grid</span></div>
+</div>
+
+<div class="canvas-wrap">
+  <svg id="chart" role="img" aria-label="A 100-node chain snaking back and forth across a 10 by 10 grid"></svg>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><span class="swatch" style="background:var(--node-endpoint)"></span>Chain ends (node 1 &amp; 100)</div>
+  <div class="legend-item"><span class="swatch" style="background:var(--node)"></span>Chain link</div>
+</div>
+
+<script>
+(function () {
+  const N = 100;
+  const COLS = 10;
+  const ROWS = Math.ceil(N / COLS);
+  const SPACING = 48;
+  const RADIUS = 15;
+  const MARGIN = 34;
+
+  const width = MARGIN * 2 + (COLS - 1) * SPACING;
+  const height = MARGIN * 2 + (ROWS - 1) * SPACING;
+
+  const svg = document.getElementById('chart');
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  const positions = [];
+  for (let i = 0; i < N; i++) {
+    const row = Math.floor(i / COLS);
+    let col = i % COLS;
+    if (row % 2 === 1) col = COLS - 1 - col;
+    positions.push({ x: MARGIN + col * SPACING, y: MARGIN + row * SPACING });
+  }
+
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  // Faint background grid dots to show the underlying lattice
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      svg.appendChild(el('circle', {
+        cx: MARGIN + c * SPACING,
+        cy: MARGIN + r * SPACING,
+        r: 1.4,
+        fill: cssVar('--grid-dot')
+      }));
+    }
+  }
+
+  // Edges (drawn beneath nodes)
+  const edgeColor = cssVar('--line');
+  for (let i = 0; i < N - 1; i++) {
+    const a = positions[i], b = positions[i + 1];
+    svg.appendChild(el('line', {
+      x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+      stroke: edgeColor, 'stroke-width': 2.5, 'stroke-linecap': 'round'
+    }));
+  }
+
+  // Nodes + labels
+  const nodeColor = cssVar('--node');
+  const endpointColor = cssVar('--node-endpoint');
+  const nodeStroke = cssVar('--surface');
+  for (let i = 0; i < N; i++) {
+    const p = positions[i];
+    const isEndpoint = (i === 0 || i === N - 1);
+    svg.appendChild(el('circle', {
+      cx: p.x, cy: p.y, r: RADIUS,
+      fill: isEndpoint ? endpointColor : nodeColor,
+      stroke: nodeStroke, 'stroke-width': 2
+    }));
+    const label = el('text', { class: 'node-label', x: p.x, y: p.y });
+    label.textContent = i + 1;
+    svg.appendChild(label);
+  }
+})();
+</script>

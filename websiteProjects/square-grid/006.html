@@ -1,0 +1,1256 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Snake Chain Lattice</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --surface: #ffffff;
+    --ink: #241f1a;
+    --muted: #7a7268;
+    --line: #c9c0b2;
+    --node: #2f6f5e;
+    --node-ink: #f6f4ef;
+    --node-endpoint: #c1502e;
+    --grid-dot: #ddd5c7;
+    --node-hover: #3f9179;
+    --edge-hover: #c1502e;
+    --tooltip-bg: #241f1a;
+    --tooltip-ink: #f6f4ef;
+    --gold: #e0b23d;
+    --gold-glow: rgba(224, 178, 61, 0.65);
+    --tab-bg: #efe9dc;
+    --tab-active-bg: #ffffff;
+    --tab-border: #c9c0b2;
+    --focus-ring: #2f6f5e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #171512;
+      --surface: #201d19;
+      --ink: #efe9df;
+      --muted: #9c9284;
+      --line: #423c34;
+      --node: #5fb79a;
+      --node-ink: #14211c;
+      --node-endpoint: #e2794f;
+      --grid-dot: #2c2820;
+      --node-hover: #7ad4b3;
+      --edge-hover: #e2794f;
+      --tooltip-bg: #efe9df;
+      --tooltip-ink: #14211c;
+      --gold: #f0c869;
+      --gold-glow: rgba(240, 200, 105, 0.55);
+      --tab-bg: #26221c;
+      --tab-active-bg: #201d19;
+      --tab-border: #423c34;
+      --focus-ring: #7ad4b3;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #171512;
+    --surface: #201d19;
+    --ink: #efe9df;
+    --muted: #9c9284;
+    --line: #423c34;
+    --node: #5fb79a;
+    --node-ink: #14211c;
+    --node-endpoint: #e2794f;
+    --grid-dot: #2c2820;
+    --node-hover: #7ad4b3;
+    --edge-hover: #e2794f;
+    --tooltip-bg: #efe9df;
+    --tooltip-ink: #14211c;
+    --gold: #f0c869;
+    --gold-glow: rgba(240, 200, 105, 0.55);
+    --tab-bg: #26221c;
+    --tab-active-bg: #201d19;
+    --tab-border: #423c34;
+    --focus-ring: #7ad4b3;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Source Sans 3', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    margin: 0;
+    padding-inline: 20px;
+    padding-block: 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .masthead {
+    max-width: 640px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  h1 {
+    font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+    font-size: clamp(1.5rem, 4vw, 2.1rem);
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+    letter-spacing: -0.01em;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.95rem;
+    margin: 0;
+  }
+
+  .stats {
+    display: flex;
+    gap: 28px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 72px;
+  }
+
+  .stat-value {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: var(--node);
+    transition: color 0.15s ease;
+  }
+
+  .stat-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
+  .canvas-wrap {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    max-width: 100%;
+    overflow-x: auto;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  }
+
+  svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .node-label {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 8.5px;
+    font-weight: 600;
+    fill: var(--node-ink);
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+    transition: fill 0.15s ease;
+  }
+
+  /* Base circle geometry + fill live in CSS (r/cx/cy are SVG2 geometry
+     properties), so one class toggle animates radius/color together and
+     picks up a live theme change automatically instead of only at load. */
+  .node-circle {
+    r: 15px;
+    fill: var(--node);
+    stroke: var(--surface);
+    stroke-width: 2px;
+    transition: r 0.12s ease, fill 0.12s ease, filter 0.12s ease;
+  }
+
+  .node-circle.role-endpoint {
+    fill: var(--node-endpoint);
+  }
+
+  .node-circle.is-active {
+    r: 19px;
+    fill: var(--gold) !important;
+    filter: drop-shadow(0 0 6px var(--gold-glow)) drop-shadow(0 0 12px var(--gold-glow));
+  }
+
+  .node-hit {
+    cursor: pointer;
+  }
+
+  .node-hit:focus-visible {
+    outline: none;
+  }
+
+  /* Focus ring drawn as its own circle so it isn't clipped by the
+     transparent hit target and stays visible on every background. */
+  .node-focus-ring {
+    fill: none;
+    stroke: var(--focus-ring);
+    stroke-width: 2px;
+    stroke-dasharray: 3 2;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.1s ease;
+  }
+
+  .node-hit:focus-visible + .node-focus-ring,
+  .node-focus-ring.is-visible {
+    opacity: 1;
+  }
+
+  .edge-line {
+    stroke: var(--line);
+    stroke-width: 2.5px;
+    stroke-linecap: round;
+    transition: stroke 0.12s ease, stroke-width 0.12s ease, opacity 0.12s ease;
+  }
+
+  .edge-line.is-active {
+    stroke: var(--edge-hover);
+    stroke-width: 3.5px;
+  }
+
+  .edge-line.is-dimmed {
+    opacity: 0.35;
+  }
+
+  .legend {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .hint {
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  #tooltip, #treeTooltip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--tooltip-bg);
+    color: var(--tooltip-ink);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 7px;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, -8px);
+    transition: opacity 0.1s ease;
+    z-index: 5;
+  }
+
+  #tooltip.visible, #treeTooltip.visible {
+    opacity: 1;
+  }
+
+  .section-divider {
+    width: 100%;
+    max-width: 640px;
+    height: 1px;
+    background: var(--line);
+    margin-block: 8px;
+  }
+
+  .tree-controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .btn-secondary {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--tab-bg);
+    border: 1px solid var(--tab-border);
+    border-radius: 7px;
+    padding: 7px 14px;
+    cursor: pointer;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    border-color: var(--node);
+    color: var(--node);
+  }
+
+  .btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .btn-secondary:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .tree-canvas-bg {
+    fill: var(--surface);
+    cursor: crosshair;
+  }
+
+  .tree-empty-hint {
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 13px;
+    fill: var(--muted);
+    text-anchor: middle;
+    pointer-events: none;
+  }
+
+  /* ---- Tabs panel for clicked nodes ---- */
+  .tabs-wrap {
+    width: 100%;
+    max-width: 640px;
+    display: none;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .tabs-wrap.active {
+    display: flex;
+  }
+
+  .tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    background: var(--tab-bg);
+    padding: 6px 6px 0 6px;
+    border-bottom: 1px solid var(--tab-border);
+  }
+
+  .tab-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    cursor: pointer;
+  }
+
+  .tab-btn:focus-visible,
+  .tab-close:focus-visible,
+  .note-add-btn:focus-visible,
+  .note-remove:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .tab-btn.selected {
+    color: var(--ink);
+    background: var(--tab-active-bg);
+    border-color: var(--tab-border);
+  }
+
+  .tab-btn .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--node);
+    flex-shrink: 0;
+  }
+
+  .tab-btn.selected .dot {
+    background: var(--gold);
+  }
+
+  .tab-close {
+    margin-left: 2px;
+    color: var(--muted);
+    font-size: 0.85rem;
+    line-height: 1;
+    padding: 2px 4px;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .tab-close:hover {
+    color: var(--edge-hover);
+  }
+
+  .tab-panel {
+    padding: 16px 18px 18px 18px;
+    font-size: 0.9rem;
+    color: var(--ink);
+  }
+
+  .tab-panel dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 14px;
+    margin: 0;
+  }
+
+  .tab-panel dt {
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .tab-panel dd {
+    margin: 0;
+  }
+
+  .note-section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .note-label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .note-input {
+    width: 100%;
+    min-height: 56px;
+    resize: vertical;
+    font-family: inherit;
+    font-size: 0.85rem;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+
+  .note-input:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
+
+  .note-add-btn {
+    margin-top: 8px;
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--node-ink);
+    background: var(--node);
+    border: none;
+    border-radius: 7px;
+    padding: 7px 14px;
+    cursor: pointer;
+  }
+
+  .note-add-btn:hover {
+    background: var(--node-hover);
+  }
+
+  .note-add-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .note-list {
+    list-style: none;
+    margin: 12px 0 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .note-item {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.85rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .note-text {
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .note-remove {
+    color: var(--muted);
+    font-size: 0.85rem;
+    cursor: pointer;
+    flex-shrink: 0;
+    line-height: 1;
+    background: transparent;
+    border: none;
+    padding: 2px 4px;
+    border-radius: 4px;
+    font-family: inherit;
+  }
+
+  .note-remove:hover {
+    color: var(--edge-hover);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .node-circle, .edge-line, .node-label, .stat-value, #tooltip, #treeTooltip, .node-focus-ring {
+      transition: none;
+    }
+  }
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Source+Sans+3:wght@400;600&display=swap">
+</head>
+<body>
+
+<div class="masthead">
+  <h1>Snake Chain Lattice</h1>
+  <p class="subtitle">A 100-node linear chain laid across a 10×10 grid in boustrophedon (ox-plow) order — each row reverses direction, so node 1 connects straight through to node 100.</p>
+</div>
+
+<div class="stats">
+  <div class="stat"><span class="stat-value" id="stat-primary" aria-live="polite">100</span><span class="stat-label" id="stat-primary-label">Nodes</span></div>
+  <div class="stat"><span class="stat-value">99</span><span class="stat-label">Edges</span></div>
+  <div class="stat"><span class="stat-value">10×10</span><span class="stat-label">Grid</span></div>
+</div>
+
+<div class="canvas-wrap">
+  <svg id="chart" role="img" aria-label="A 100-node chain snaking back and forth across a 10 by 10 grid. Tab or hover a node for a golden highlight, press Enter or click to open a detail tab."></svg>
+  <div id="tooltip" role="status"></div>
+</div>
+
+<p class="hint">Hover — or Tab to a node and press Enter — for a golden highlight and detail tab.</p>
+
+<div class="tabs-wrap" id="tabsWrap">
+  <div class="tab-bar" id="tabBar" role="tablist" aria-label="Selected nodes"></div>
+  <div class="tab-panel" id="tabPanel" role="tabpanel"></div>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><span class="swatch" style="background:var(--node-endpoint)"></span>Chain ends (node 1 &amp; 100)</div>
+  <div class="legend-item"><span class="swatch" style="background:var(--node)"></span>Chain link</div>
+</div>
+
+<div class="section-divider"></div>
+
+<div class="masthead">
+  <h1>Click-to-Grow Tree</h1>
+  <p class="subtitle">Click anywhere on the canvas to plant the root. Every click after that adds a new node as a child of whichever node you added last, growing a single branching chain outward.</p>
+</div>
+
+<div class="stats">
+  <div class="stat"><span class="stat-value" id="tree-stat-nodes" aria-live="polite">0</span><span class="stat-label">Nodes</span></div>
+  <div class="stat"><span class="stat-value" id="tree-stat-depth">0</span><span class="stat-label">Depth</span></div>
+  <div class="stat"><span class="stat-value" id="tree-stat-edges">0</span><span class="stat-label">Edges</span></div>
+</div>
+
+<div class="canvas-wrap">
+  <svg id="treeChart" role="img" aria-label="An empty canvas for building a tree. Click to place a root node, then keep clicking to add child nodes one after another. Tab or hover a node for details."></svg>
+  <div id="treeTooltip" role="status"></div>
+</div>
+
+<div class="tree-controls">
+  <button type="button" class="btn-secondary" id="treeUndoBtn" disabled>Undo last node</button>
+  <button type="button" class="btn-secondary" id="treeResetBtn" disabled>Reset tree</button>
+</div>
+
+<p class="hint">Click empty space to add the next node. Hover — or Tab to a node and press Enter — for details.</p>
+
+<div class="legend">
+  <div class="legend-item"><span class="swatch" style="background:var(--node-endpoint)"></span>Root</div>
+  <div class="legend-item"><span class="swatch" style="background:var(--node)"></span>Child node</div>
+</div>
+
+<script>
+(function () {
+  const N = 100;
+  const COLS = 10;
+  const ROWS = Math.ceil(N / COLS);
+  const SPACING = 48;
+  const RADIUS = 15;
+  const MARGIN = 34;
+
+  const width = MARGIN * 2 + (COLS - 1) * SPACING;
+  const height = MARGIN * 2 + (ROWS - 1) * SPACING;
+
+  const svg = document.getElementById('chart');
+  const tooltip = document.getElementById('tooltip');
+  const wrap = document.querySelector('.canvas-wrap');
+  const statPrimary = document.getElementById('stat-primary');
+  const statPrimaryLabel = document.getElementById('stat-primary-label');
+  const tabsWrap = document.getElementById('tabsWrap');
+  const tabBar = document.getElementById('tabBar');
+  const tabPanel = document.getElementById('tabPanel');
+
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+
+  const positions = [];
+  for (let i = 0; i < N; i++) {
+    const row = Math.floor(i / COLS);
+    let col = i % COLS;
+    if (row % 2 === 1) col = COLS - 1 - col;
+    positions.push({ x: MARGIN + col * SPACING, y: MARGIN + row * SPACING });
+  }
+
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  // Faint background grid dots to show the underlying lattice
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      svg.appendChild(el('circle', {
+        cx: MARGIN + c * SPACING,
+        cy: MARGIN + r * SPACING,
+        r: 1.4,
+        fill: 'var(--grid-dot)'
+      }));
+    }
+  }
+
+  // Edges (drawn beneath nodes). Base styling lives in the .edge-line CSS
+  // class so it tracks theme changes; only active/dimmed states toggle from JS.
+  const edges = [];
+  for (let i = 0; i < N - 1; i++) {
+    const a = positions[i], b = positions[i + 1];
+    const line = el('line', {
+      x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+      class: 'edge-line'
+    });
+    svg.appendChild(line);
+    edges.push(line);
+  }
+
+  // Nodes + labels + a focusable hit target with a visible focus ring,
+  // so keyboard users can reach every node, not just pointer users.
+  const circles = [];
+  const labels = [];
+  const hits = [];
+  const focusRings = [];
+
+  for (let i = 0; i < N; i++) {
+    const p = positions[i];
+    const isEndpoint = (i === 0 || i === N - 1);
+    const circle = el('circle', {
+      cx: p.x, cy: p.y,
+      class: 'node-circle' + (isEndpoint ? ' role-endpoint' : '')
+    });
+    svg.appendChild(circle);
+    circles.push(circle);
+
+    const label = el('text', { class: 'node-label', x: p.x, y: p.y });
+    label.textContent = i + 1;
+    svg.appendChild(label);
+    labels.push(label);
+
+    const hit = el('circle', {
+      cx: p.x, cy: p.y, r: RADIUS + 3,
+      fill: 'transparent',
+      class: 'node-hit',
+      role: 'button',
+      tabindex: '0',
+      'aria-label': describeNode(i)
+    });
+    hit.dataset.index = i;
+    svg.appendChild(hit);
+    hits.push(hit);
+
+    const focusRing = el('circle', {
+      cx: p.x, cy: p.y, r: RADIUS + 5,
+      class: 'node-focus-ring'
+    });
+    svg.appendChild(focusRing);
+    focusRings.push(focusRing);
+  }
+
+  function describeNode(i) {
+    if (i === 0) return 'Node 1, chain start';
+    if (i === N - 1) return `Node ${N}, chain end`;
+    return `Node ${i + 1}, links ${i} and ${i + 2}`;
+  }
+
+  let highlightedIndex = null;
+
+  function resetHighlight() {
+    if (highlightedIndex === null) return;
+    circles[highlightedIndex].classList.remove('is-active');
+    edges.forEach(e => e.classList.remove('is-active', 'is-dimmed'));
+    tooltip.classList.remove('visible');
+    statPrimary.textContent = String(N);
+    statPrimaryLabel.textContent = 'Nodes';
+    highlightedIndex = null;
+  }
+
+  function highlight(i) {
+    if (highlightedIndex !== null && highlightedIndex !== i) {
+      circles[highlightedIndex].classList.remove('is-active');
+    }
+    highlightedIndex = i;
+    circles[i].classList.add('is-active');
+
+    edges.forEach((e, idx) => {
+      const touches = (idx === i - 1 || idx === i);
+      e.classList.toggle('is-active', touches);
+      e.classList.toggle('is-dimmed', !touches);
+    });
+
+    const p = positions[i];
+    const wrapRect = wrap.getBoundingClientRect();
+    const svgRect = svg.getBoundingClientRect();
+    const scaleX = svgRect.width / width;
+    const scaleY = svgRect.height / height;
+    const left = (svgRect.left - wrapRect.left) + p.x * scaleX;
+    const top = (svgRect.top - wrapRect.top) + p.y * scaleY - (RADIUS + 4) * scaleY - 6;
+
+    tooltip.textContent = describeNode(i);
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = top + 'px';
+    tooltip.classList.add('visible');
+
+    statPrimary.textContent = String(i + 1);
+    statPrimaryLabel.textContent = 'Position';
+  }
+
+  function indexFromHit(target) {
+    if (target && target.classList && target.classList.contains('node-hit')) {
+      return parseInt(target.dataset.index, 10);
+    }
+    return null;
+  }
+
+  svg.addEventListener('pointerover', (e) => {
+    const i = indexFromHit(e.target);
+    if (i !== null) highlight(i);
+  });
+
+  svg.addEventListener('pointerout', (e) => {
+    if (indexFromHit(e.target) === null) return;
+    const related = e.relatedTarget;
+    if (!related || indexFromHit(related) === null) resetHighlight();
+  });
+
+  // Keyboard users get the same highlight on focus, plus a visible
+  // focus-ring circle for whichever node currently has focus.
+  svg.addEventListener('focusin', (e) => {
+    const i = indexFromHit(e.target);
+    if (i === null) return;
+    highlight(i);
+    focusRings[i].classList.add('is-visible');
+  });
+
+  svg.addEventListener('focusout', (e) => {
+    const i = indexFromHit(e.target);
+    if (i === null) return;
+    focusRings[i].classList.remove('is-visible');
+    const related = e.relatedTarget;
+    if (!related || indexFromHit(related) === null) resetHighlight();
+  });
+
+  svg.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    const i = indexFromHit(e.target);
+    if (i === null) return;
+    e.preventDefault();
+    openTab(i);
+  });
+
+  // ---- Click-to-tab behavior ----
+  const openTabs = []; // array of node indices, in the order opened
+  let activeTab = null;
+  const notesByNode = {}; // { nodeIndex: [note text, ...] }
+
+  function nodeInfo(i) {
+    const row = Math.floor(i / COLS) + 1;
+    const col = (i % COLS) + 1;
+    const displayCol = (Math.floor(i / COLS) % 2 === 1) ? (COLS - col + 1) : col;
+    let role = 'Link';
+    if (i === 0) role = 'Chain start';
+    else if (i === N - 1) role = 'Chain end';
+    const prev = i > 0 ? i : null;
+    const next = i < N - 1 ? i + 2 : null;
+    return { number: i + 1, row, col: displayCol, role, prev, next };
+  }
+
+  function renderTabs() {
+    if (openTabs.length === 0) {
+      tabsWrap.classList.remove('active');
+      tabBar.innerHTML = '';
+      tabPanel.innerHTML = '';
+      return;
+    }
+    tabsWrap.classList.add('active');
+    tabBar.innerHTML = '';
+    openTabs.forEach((idx) => {
+      const isSelected = idx === activeTab;
+      const btn = document.createElement('button');
+      btn.className = 'tab-btn' + (isSelected ? ' selected' : '');
+      btn.type = 'button';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(isSelected));
+      btn.id = 'tab-btn-' + idx;
+      btn.setAttribute('aria-controls', 'tabPanel');
+
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.setAttribute('aria-hidden', 'true');
+      btn.appendChild(dot);
+
+      const text = document.createElement('span');
+      text.textContent = 'Node ' + (idx + 1);
+      btn.appendChild(text);
+
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'tab-close';
+      close.textContent = '×';
+      close.setAttribute('aria-label', 'Close node ' + (idx + 1) + ' tab');
+      close.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeTab(idx);
+      });
+      btn.appendChild(close);
+
+      btn.addEventListener('click', () => {
+        activeTab = idx;
+        renderTabs();
+      });
+
+      tabBar.appendChild(btn);
+    });
+
+    tabPanel.setAttribute('aria-labelledby', 'tab-btn-' + activeTab);
+
+    const info = nodeInfo(activeTab);
+    tabPanel.innerHTML = '';
+    const dl = document.createElement('dl');
+    const rows = [
+      ['Position in chain', String(info.number) + ' of ' + N],
+      ['Role', info.role],
+      ['Grid row / column', `Row ${info.row}, Col ${info.col}`],
+      ['Previous node', info.prev ? 'Node ' + info.prev : '—'],
+      ['Next node', info.next ? 'Node ' + info.next : '—']
+    ];
+    rows.forEach(([dt, dd]) => {
+      const dtEl = document.createElement('dt');
+      dtEl.textContent = dt;
+      const ddEl = document.createElement('dd');
+      ddEl.textContent = dd;
+      dl.appendChild(dtEl);
+      dl.appendChild(ddEl);
+    });
+    tabPanel.appendChild(dl);
+
+    // ---- Note section ----
+    const noteSection = document.createElement('div');
+    noteSection.className = 'note-section';
+
+    const noteInputId = 'note-input-' + activeTab;
+
+    const noteLabel = document.createElement('label');
+    noteLabel.className = 'note-label';
+    noteLabel.textContent = 'Add a note for this node';
+    noteLabel.setAttribute('for', noteInputId);
+    noteSection.appendChild(noteLabel);
+
+    const noteInput = document.createElement('textarea');
+    noteInput.className = 'note-input';
+    noteInput.id = noteInputId;
+    noteInput.placeholder = 'Type a note…';
+
+    const addNote = () => {
+      const text = noteInput.value.trim();
+      if (!text) return;
+      if (!notesByNode[activeTab]) notesByNode[activeTab] = [];
+      notesByNode[activeTab].push(text);
+      noteInput.value = '';
+      renderTabs();
+      document.getElementById(noteInputId)?.focus();
+    };
+
+    noteInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
+        ev.preventDefault();
+        addNote();
+      }
+    });
+    noteSection.appendChild(noteInput);
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'note-add-btn';
+    addBtn.textContent = 'Add note';
+    addBtn.addEventListener('click', addNote);
+    noteSection.appendChild(addBtn);
+
+    const notes = notesByNode[activeTab] || [];
+    if (notes.length) {
+      const list = document.createElement('ul');
+      list.className = 'note-list';
+      notes.forEach((noteText, noteIdx) => {
+        const item = document.createElement('li');
+        item.className = 'note-item';
+
+        const span = document.createElement('span');
+        span.className = 'note-text';
+        span.textContent = noteText;
+        item.appendChild(span);
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'note-remove';
+        remove.textContent = '×';
+        remove.setAttribute('aria-label', 'Remove this note');
+        remove.addEventListener('click', () => {
+          notesByNode[activeTab].splice(noteIdx, 1);
+          renderTabs();
+        });
+        item.appendChild(remove);
+
+        list.appendChild(item);
+      });
+      noteSection.appendChild(list);
+    }
+
+    tabPanel.appendChild(noteSection);
+  }
+
+  function openTab(i) {
+    if (!openTabs.includes(i)) {
+      openTabs.push(i);
+    }
+    activeTab = i;
+    renderTabs();
+  }
+
+  function closeTab(i) {
+    const pos = openTabs.indexOf(i);
+    if (pos !== -1) openTabs.splice(pos, 1);
+    if (activeTab === i) {
+      activeTab = openTabs.length ? openTabs[openTabs.length - 1] : null;
+    }
+    renderTabs();
+  }
+
+  svg.addEventListener('click', (e) => {
+    const i = indexFromHit(e.target);
+    if (i !== null) openTab(i);
+  });
+})();
+</script>
+
+<script>
+(function () {
+  const WIDTH = 680;
+  const HEIGHT = 420;
+  const RADIUS = 15;
+  const PAD = 24;
+  const DOT_SPACING = 34;
+
+  const svg = document.getElementById('treeChart');
+  const tooltip = document.getElementById('treeTooltip');
+  const wrap = svg.closest('.canvas-wrap');
+  const statNodes = document.getElementById('tree-stat-nodes');
+  const statDepth = document.getElementById('tree-stat-depth');
+  const statEdges = document.getElementById('tree-stat-edges');
+  const undoBtn = document.getElementById('treeUndoBtn');
+  const resetBtn = document.getElementById('treeResetBtn');
+
+  svg.setAttribute('viewBox', `0 0 ${WIDTH} ${HEIGHT}`);
+  svg.setAttribute('width', WIDTH);
+  svg.setAttribute('height', HEIGHT);
+
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  // Background hit-rect: a click here (not on an existing node) adds the next node.
+  const bg = el('rect', { x: 0, y: 0, width: WIDTH, height: HEIGHT, class: 'tree-canvas-bg' });
+  svg.appendChild(bg);
+
+  // Faint decorative dot grid, purely visual — nodes are NOT snapped to it.
+  for (let y = PAD; y <= HEIGHT - PAD; y += DOT_SPACING) {
+    for (let x = PAD; x <= WIDTH - PAD; x += DOT_SPACING) {
+      const dot = el('circle', { cx: x, cy: y, r: 1.2, fill: 'var(--grid-dot)' });
+      dot.style.pointerEvents = 'none';
+      svg.appendChild(dot);
+    }
+  }
+
+  const emptyHint = el('text', { x: WIDTH / 2, y: HEIGHT / 2, class: 'tree-empty-hint' });
+  emptyHint.textContent = 'Click anywhere to plant the root';
+  svg.appendChild(emptyHint);
+
+  const edgeLayer = el('g', {});
+  const nodeLayer = el('g', {});
+  svg.appendChild(edgeLayer);
+  svg.appendChild(nodeLayer);
+
+  const nodes = []; // { id, x, y, parentId, depth, circle, label, hit, focusRing }
+  const edgeById = {}; // childId -> line element
+  let lastAddedId = null; // the node every next click attaches to (chain mode)
+  let nextId = 1;
+  let highlightedId = null;
+
+  function nodeById(id) { return nodes.find(n => n.id === id); }
+
+  function describeNode(n) {
+    if (n.parentId === null) return `Root — node ${n.id}`;
+    const childCount = nodes.filter(x => x.parentId === n.id).length;
+    const kids = childCount ? `, ${childCount} child${childCount === 1 ? '' : 'ren'}` : '';
+    return `Node ${n.id}, depth ${n.depth}, child of node ${n.parentId}${kids}`;
+  }
+
+  function updateStats() {
+    statNodes.textContent = String(nodes.length);
+    statEdges.textContent = String(Math.max(0, nodes.length - 1));
+    const maxDepth = nodes.reduce((m, n) => Math.max(m, n.depth), 0);
+    statDepth.textContent = nodes.length ? String(maxDepth + 1) : '0';
+    undoBtn.disabled = nodes.length === 0;
+    resetBtn.disabled = nodes.length === 0;
+    emptyHint.style.display = nodes.length === 0 ? '' : 'none';
+  }
+
+  function toSvgPoint(clientX, clientY) {
+    const rect = svg.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left) * (WIDTH / rect.width),
+      y: (clientY - rect.top) * (HEIGHT / rect.height)
+    };
+  }
+
+  function clampToCanvas(p) {
+    return {
+      x: Math.min(WIDTH - PAD, Math.max(PAD, p.x)),
+      y: Math.min(HEIGHT - PAD, Math.max(PAD, p.y))
+    };
+  }
+
+  function resetHighlight() {
+    if (highlightedId === null) return;
+    const n = nodeById(highlightedId);
+    if (n) n.circle.classList.remove('is-active');
+    Object.values(edgeById).forEach(e => e.classList.remove('is-active', 'is-dimmed'));
+    tooltip.classList.remove('visible');
+    highlightedId = null;
+  }
+
+  function highlight(id) {
+    if (highlightedId !== null && highlightedId !== id) resetHighlight();
+    const n = nodeById(id);
+    if (!n) return;
+    highlightedId = id;
+    n.circle.classList.add('is-active');
+
+    const parentEdge = edgeById[n.id];
+    const childEdges = nodes.filter(x => x.parentId === n.id).map(x => edgeById[x.id]);
+    const active = [parentEdge, ...childEdges].filter(Boolean);
+    Object.values(edgeById).forEach(e => {
+      const isActive = active.includes(e);
+      e.classList.toggle('is-active', isActive);
+      e.classList.toggle('is-dimmed', !isActive);
+    });
+
+    const wrapRect = wrap.getBoundingClientRect();
+    const svgRect = svg.getBoundingClientRect();
+    const scaleX = svgRect.width / WIDTH;
+    const scaleY = svgRect.height / HEIGHT;
+    const left = (svgRect.left - wrapRect.left) + n.x * scaleX;
+    const top = (svgRect.top - wrapRect.top) + n.y * scaleY - (RADIUS + 4) * scaleY - 6;
+
+    tooltip.textContent = describeNode(n);
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = top + 'px';
+    tooltip.classList.add('visible');
+  }
+
+  function addNode(point) {
+    const p = clampToCanvas(point);
+    const parentId = lastAddedId;
+    const parent = parentId !== null ? nodeById(parentId) : null;
+    const id = nextId++;
+    const depth = parent ? parent.depth + 1 : 0;
+    const isRoot = parentId === null;
+
+    if (parent) {
+      const line = el('line', { x1: parent.x, y1: parent.y, x2: p.x, y2: p.y, class: 'edge-line' });
+      edgeLayer.appendChild(line);
+      edgeById[id] = line;
+    }
+
+    const circle = el('circle', { cx: p.x, cy: p.y, class: 'node-circle' + (isRoot ? ' role-endpoint' : '') });
+    nodeLayer.appendChild(circle);
+
+    const label = el('text', { class: 'node-label', x: p.x, y: p.y });
+    label.textContent = String(id);
+    nodeLayer.appendChild(label);
+
+    const hit = el('circle', {
+      cx: p.x, cy: p.y, r: RADIUS + 3,
+      fill: 'transparent',
+      class: 'node-hit',
+      role: 'button',
+      tabindex: '0'
+    });
+    hit.dataset.nodeId = id;
+    nodeLayer.appendChild(hit);
+
+    const focusRing = el('circle', { cx: p.x, cy: p.y, r: RADIUS + 5, class: 'node-focus-ring' });
+    nodeLayer.appendChild(focusRing);
+
+    const node = { id, x: p.x, y: p.y, parentId, depth, circle, label, hit, focusRing };
+    nodes.push(node);
+    lastAddedId = id;
+    hit.setAttribute('aria-label', describeNode(node));
+
+    updateStats();
+    return node;
+  }
+
+  function removeNode(id) {
+    const idx = nodes.findIndex(n => n.id === id);
+    if (idx === -1) return;
+    const n = nodes[idx];
+    n.circle.remove();
+    n.label.remove();
+    n.hit.remove();
+    n.focusRing.remove();
+    const edge = edgeById[id];
+    if (edge) { edge.remove(); delete edgeById[id]; }
+    nodes.splice(idx, 1);
+    lastAddedId = n.parentId;
+    if (highlightedId === id) resetHighlight();
+  }
+
+  // Safe because chain mode always attaches to the most-recently-added
+  // node, so that node is always a leaf and can be removed without
+  // orphaning any children.
+  function undo() {
+    if (!nodes.length) return;
+    removeNode(lastAddedId);
+    updateStats();
+  }
+
+  function reset() {
+    nodes.slice().forEach(n => {
+      n.circle.remove(); n.label.remove(); n.hit.remove(); n.focusRing.remove();
+    });
+    Object.values(edgeById).forEach(e => e.remove());
+    nodes.length = 0;
+    Object.keys(edgeById).forEach(k => delete edgeById[k]);
+    lastAddedId = null;
+    nextId = 1;
+    highlightedId = null;
+    tooltip.classList.remove('visible');
+    updateStats();
+  }
+
+  function idFromHit(target) {
+    if (target && target.classList && target.classList.contains('node-hit')) {
+      return parseInt(target.dataset.nodeId, 10);
+    }
+    return null;
+  }
+
+  svg.addEventListener('click', (e) => {
+    if (idFromHit(e.target) !== null) return; // clicking an existing node only highlights it
+    addNode(toSvgPoint(e.clientX, e.clientY));
+  });
+
+  svg.addEventListener('pointerover', (e) => {
+    const id = idFromHit(e.target);
+    if (id !== null) highlight(id);
+  });
+
+  svg.addEventListener('pointerout', (e) => {
+    if (idFromHit(e.target) === null) return;
+    const related = e.relatedTarget;
+    if (!related || idFromHit(related) === null) resetHighlight();
+  });
+
+  svg.addEventListener('focusin', (e) => {
+    const id = idFromHit(e.target);
+    if (id === null) return;
+    highlight(id);
+    const n = nodeById(id);
+    if (n) n.focusRing.classList.add('is-visible');
+  });
+
+  svg.addEventListener('focusout', (e) => {
+    const id = idFromHit(e.target);
+    if (id === null) return;
+    const n = nodeById(id);
+    if (n) n.focusRing.classList.remove('is-visible');
+    const related = e.relatedTarget;
+    if (!related || idFromHit(related) === null) resetHighlight();
+  });
+
+  undoBtn.addEventListener('click', undo);
+  resetBtn.addEventListener('click', reset);
+
+  updateStats();
+})();
+</script>
+</body>
+</html>
